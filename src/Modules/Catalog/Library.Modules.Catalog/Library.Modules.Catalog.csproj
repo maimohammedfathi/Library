@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Library.Shared\Library.Shared.csproj" />
+    <ProjectReference Include="..\Library.Modules.Catalog.Contracts\Library.Modules.Catalog.Contracts.csproj" />
+    <!-- Allowed dependencies on other modules: contracts only. -->
+    <ProjectReference Include="..\..\Staff\Library.Modules.Staff.Contracts\Library.Modules.Staff.Contracts.csproj" />
+    <ProjectReference Include="..\..\Acquisitions\Library.Modules.Acquisitions.Contracts\Library.Modules.Acquisitions.Contracts.csproj" />
+  </ItemGroup>
+
+</Project>

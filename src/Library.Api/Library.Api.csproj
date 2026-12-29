@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <!-- The host: composes every module into one deployable process (the "monolith" part). -->
+  <PropertyGroup>
+    <UserSecretsId>library-api</UserSecretsId>
+    <!-- Microsoft.Data.SqlClient (SQL Server) does not support the invariant globalization mode. -->
+    <InvariantGlobalization>false</InvariantGlobalization>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+    <PackageReference Include="Scalar.AspNetCore" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Library.Shared\Library.Shared.csproj" />
+    <ProjectReference Include="..\Modules\Staff\Library.Modules.Staff\Library.Modules.Staff.csproj" />
+    <ProjectReference Include="..\Modules\Members\Library.Modules.Members\Library.Modules.Members.csproj" />
+    <ProjectReference Include="..\Modules\Catalog\Library.Modules.Catalog\Library.Modules.Catalog.csproj" />
+    <ProjectReference Include="..\Modules\Circulation\Library.Modules.Circulation\Library.Modules.Circulation.csproj" />
+    <ProjectReference Include="..\Modules\Acquisitions\Library.Modules.Acquisitions\Library.Modules.Acquisitions.csproj" />
+  </ItemGroup>
+
+</Project>

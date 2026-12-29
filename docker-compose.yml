@@ -1,0 +1,39 @@
+# Local environment: SQL Server + the Library API.
+#   docker compose up --build -d
+#   API docs:  http://localhost:8080/scalar/v1
+#   Health:    http://localhost:8080/health/ready
+# SQL Server requires a strong SA password (8+ chars, upper + lower + digit + symbol).
+# Override it with:  $env:MSSQL_SA_PASSWORD = "..."   (this default is for local development only)
+services:
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:-Library_Dev#2026}
+    ports:
+      - "1433:1433"
+    volumes:
+      - sqldata:/var/opt/mssql
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -Q \"SELECT 1\" || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 20s
+
+  api:
+    build: .
+    image: library-api:local
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__Library: Server=sqlserver,1433;Database=Library;User Id=sa;Password=${MSSQL_SA_PASSWORD:-Library_Dev#2026};TrustServerCertificate=True
+      Database__MigrateOnStartup: "true"
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
+
+volumes:
+  sqldata:

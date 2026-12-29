@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Library.Shared\Library.Shared.csproj" />
+    <ProjectReference Include="..\Library.Modules.Staff.Contracts\Library.Modules.Staff.Contracts.csproj" />
+  </ItemGroup>
+
+</Project>

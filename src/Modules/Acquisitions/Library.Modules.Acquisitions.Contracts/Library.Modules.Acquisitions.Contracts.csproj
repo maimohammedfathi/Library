@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Public surface of the Acquisitions module. Other modules may reference ONLY this project. -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Library.Shared\Library.Shared.csproj" />
+  </ItemGroup>
+
+</Project>

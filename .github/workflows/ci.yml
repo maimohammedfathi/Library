@@ -1,0 +1,70 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Restore
+        run: dotnet restore Library.sln
+
+      - name: Build (warnings are errors)
+        run: dotnet build Library.sln -c Release --no-restore
+
+      - name: Test (architecture + integration)
+        run: dotnet test --solution Library.sln -c Release --no-build
+
+      - name: Check migrations match the model
+        run: |
+          dotnet tool restore
+          for pair in Staff:StaffDbContext Members:MembersDbContext Catalog:CatalogDbContext Circulation:CirculationDbContext Acquisitions:AcquisitionsDbContext; do
+            m=${pair%%:*}; c=${pair##*:}
+            dotnet ef migrations has-pending-model-changes \
+              --project src/Modules/$m/Library.Modules.$m --startup-project src/Library.Api --context $c --no-build --configuration Release
+          done
+
+  docker:
+    needs: build-and-test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Start the stack and smoke-test it
+        run: |
+          docker compose up --build -d
+          for i in $(seq 1 60); do
+            curl -fs http://localhost:8080/health/ready && break
+            sleep 2
+          done
+          curl -fs http://localhost:8080/health/ready
+          curl -fs http://localhost:8080/api/sections
+
+      - name: Show logs on failure
+        if: failure()
+        run: docker compose logs api
+
+      - name: Push image to GitHub Container Registry
+        if: github.ref == 'refs/heads/main'
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          image=ghcr.io/${GITHUB_REPOSITORY,,}/library-api
+          docker tag library-api:local $image:${{ github.sha }}
+          docker tag library-api:local $image:latest
+          docker push $image:${{ github.sha }}
+          docker push $image:latest
