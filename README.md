@@ -1,124 +1,124 @@
-# Library — Modular Monolith (.NET 10)
+# Library API
 
-نظام إدارة مكتبة كامل: الكتب والنسخ، الاستعارة والإرجاع والغرامات، المشتريات، الموجود والناقص، الأعضاء، والموظفين والمشرفين.
-مبني بأسلوب **Modular Monolith**: تطبيق واحد بيتنشر (deploy) مرة واحدة، بس جواه موديولز منفصلة بحدود واضحة، فلو احتجنا بعدين نفصل موديول لـ microservice يبقى سهل.
+[![CI](https://github.com/maimohammedfathi/Library/actions/workflows/ci.yml/badge.svg)](https://github.com/maimohammedfathi/Library/actions/workflows/ci.yml)
 
-## الموديولز
+A library management REST API built with .NET 10 as a **modular monolith**. It covers the catalog, lending and returns, fines, purchasing, members and staff.
 
-| Module | مسؤول عن إيه | Schema |
-|---|---|---|
-| **Staff** | موظفين المكتبة: مدير، مشرف قسم، أمين مكتبة | `staff` |
-| **Members** | أعضاء المكتبة، نوع الاشتراك (طالب/عادي/مميز)، الإيقاف والتجديد | `members` |
-| **Catalog** | الأقسام ومشرف كل قسم، الكتب، النسخ الفعلية، تقرير الموجود والناقص | `catalog` |
-| **Circulation** | الاستعارة، الإرجاع، التجديد، الكتب المتأخرة والمفقودة، الغرامات | `circulation` |
-| **Acquisitions** | أوامر الشراء (اللي اتشترى)، ومقترحات الشراء من الناقص | `acquisitions` |
+The app is deployed as one unit, but each business area is a separate module with its own database schema and a small public contract. Architecture tests fail the build if one module reaches into another's internals.
 
-### هل كل قسم ليه مشرف؟
-في المكتبات الحقيقية غالبًا أيوه، والهيكل المستخدم هنا:
-- **Director (مدير المكتبة)**: مسؤول عن المكتبة كلها، ويقدر يشرف على أي قسم ويعمل أوامر شراء.
-- **SectionSupervisor (مشرف قسم)**: رئيس قسم أو أكتر (علوم، أدب، أطفال...). كل قسم ليه **مشرف واحد بالكتير**، والمشرف الواحد ممكن يمسك أكتر من قسم (ده الطبيعي في المكتبات الصغيرة).
-- **Librarian (أمين مكتبة)**: بيشتغل على الكاونتر، بيسلّم ويستلم الكتب، **مش مسموح له** يشرف على قسم أو يعمل أوامر شراء.
+**Stack:** .NET 10, ASP.NET Core Minimal APIs, EF Core, SQL Server, xUnit, Docker, GitHub Actions
 
-### الأعضاء ونوع الاشتراك (Strategy pattern)
-| النوع | أقصى عدد كتب مع العضو | مدة الاستعارة | عدد مرات التجديد |
-|---|---|---|---|
-| Student | 3 | 14 يوم | 1 |
-| Regular | 5 | 14 يوم | 2 |
-| Premium | 10 | 21 يوم | 3 |
+## Quick start
 
-الغرامات في `appsettings.json` → `Circulation`: ‏5 جنيه عن كل يوم تأخير، و300 للنسخة المفقودة، والعضو اللي عليه أكتر من 50 جنيه غرامات مايقدرش يستعير.
+You only need Docker.
 
-## قواعد المعمارية (والـ tests بتفرضها)
-```
-src/
-  Library.Api/            ← Host: بيجمع الموديولز، فيه exception handling و health checks و OpenAPI
-  Library.Shared/         ← Shared kernel: الـ exceptions، Guard، event bus، تسجيل الـ DbContext
-  Modules/<Name>/
-    Library.Modules.<Name>.Contracts/   ← الحاجة الوحيدة اللي الموديولز التانية تشوفها
-    Library.Modules.<Name>/
-      Domain/          ← Entities و aggregates فيها الـ business rules
-      Application/     ← use cases (services) و DTOs
-      Infrastructure/  ← DbContext و migrations
-      <Name>Module.cs  ← النوع الوحيد اللي public: AddXModule() و MapXModule()
-tests/
-  Library.ArchitectureTests/  ← بيفشل لو موديول اعتمد على الـ internals بتاعة موديول تاني
-  Library.IntegrationTests/   ← سيناريوهات كاملة عن طريق HTTP
-```
-
-1. موديول **ممنوع** يعمل reference لموديول تاني، **مسموح بس** بالـ `Contracts` بتاعته.
-2. كل موديول ليه **DbContext و schema و migrations لوحده**، ومفيش foreign key بين موديولين، بس IDs.
-3. كل الكلاسات `internal` ما عدا كلاس التسجيل.
-4. التواصل بين الموديولز بطريقتين:
-   - **Sync** عن طريق facade: ‏`ICatalogModuleApi` و `IMembersModuleApi` و `IStaffModuleApi`.
-   - **Async** عن طريق integration events: لما أمر الشراء يوصل، Acquisitions بينشر `PurchaseOrderReceivedIntegrationEvent`، وCatalog بيضيف النسخ الجديدة للرفوف.
-
-### Design patterns المستخدمة
-| Pattern | فين |
-|---|---|
-| Aggregate / Rich domain model | `Loan` و `Book` و `PurchaseOrder`: القواعد جوه الـ entity، والـ setters كلها `private` |
-| Factory method | `Loan.Open` و `Member.Register` و `Book.Create` ... |
-| State machine | `PurchaseOrder`: ‏Draft → Ordered → Received / Cancelled، وكمان حالات `BookCopy` |
-| Strategy | `ILoanPolicy` (لكل نوع اشتراك) و `IFineCalculator` |
-| Facade | `I*ModuleApi` في الـ Contracts |
-| Observer / Mediator | `IEventBus` و `IIntegrationEventHandler<T>` |
-| Unit of Work | الـ DbContext بتاع كل موديول |
-| Options pattern | `CirculationOptions` مع validation وقت التشغيل |
-| Compensating action | لو حفظ الـ loan فشل، النسخة بترجع Available |
-
-## التشغيل
-
-### من Visual Studio
-افتحي `Library.sln`، خلّي `Library.Api` هو الـ startup project، ودوسي F5. لازم يكون فيه SQL Server شغال على جهازك (الـ instance الافتراضي `localhost`، أو شغّليه بـ Docker، شوفي تحت). الـ connection string موجود في `appsettings.Development.json`، وبيستخدم Windows Authentication. الداتابيز `Library` بتتعمل أوتوماتيك أول مرة.
-
-### بـ Docker (التطبيق كله)
 ```bash
+git clone https://github.com/maimohammedfathi/Library.git
+cd Library
 docker compose up --build -d
 ```
-- الـ API docs: http://localhost:8080/scalar/v1
-- Health: http://localhost:8080/health/live و http://localhost:8080/health/ready
 
-### SQL Server بس (في Docker)، والـ API من Visual Studio أو CLI
-```bash
-docker compose up -d sqlserver
+Then open http://localhost:8080/scalar/v1 to browse and try the endpoints. The database is created and migrated on startup.
+
+To load demo data (staff, sections, books, members, loans and a purchase order), run this in PowerShell:
+
+```powershell
+./scripts/seed.ps1 -BaseUrl http://localhost:8080
 ```
-بعدها غيّري `ConnectionStrings:Library` في user-secrets لـ `Server=localhost,1433;Database=Library;User Id=sa;Password=Library_Dev#2026;TrustServerCertificate=True`.
+
+To stop the app, run `docker compose down`. Your data is kept in a Docker volume; add `-v` to delete it too.
+
+## Modules
+
+| Module | Responsibility | Schema |
+|---|---|---|
+| **Staff** | Directors, section supervisors and librarians | `staff` |
+| **Members** | Registration, membership plans, suspension and renewal | `members` |
+| **Catalog** | Sections, books, physical copies, inventory and shortages | `catalog` |
+| **Circulation** | Borrowing, returns, renewals, lost copies and fines | `circulation` |
+| **Acquisitions** | Purchase orders and suggestions based on shortages | `acquisitions` |
+
+### Example business rules
+
+| Plan | Books at a time | Loan period | Renewals |
+|---|---|---|---|
+| Student | 3 | 14 days | 1 |
+| Regular | 5 | 14 days | 2 |
+| Premium | 10 | 21 days | 3 |
+
+- Late returns and lost copies are charged automatically. Members who owe more than a set limit cannot borrow. The amounts are configurable.
+- Suspended members cannot borrow.
+- Only a director or section supervisor can head a section or create a purchase order.
+- Receiving a purchase order adds the new copies to the catalog.
+
+## Architecture
+
+```
+src/
+  Library.Api/                          Host: wires up modules, error handling, health checks, OpenAPI
+  Library.Shared/                       Shared kernel: exceptions, guards, event bus, persistence helpers
+  Modules/<Name>/
+    Library.Modules.<Name>.Contracts/   The only part other modules may reference
+    Library.Modules.<Name>/
+      Domain/                           Entities and business rules
+      Application/                      Use cases and DTOs
+      Infrastructure/                   DbContext and migrations
+tests/
+  Library.ArchitectureTests/            Enforces the module boundaries
+  Library.IntegrationTests/             End-to-end scenarios over HTTP
+```
+
+- **Boundaries:** a module may reference only another module's `Contracts` project. Everything else is `internal`.
+- **Data ownership:** each module has its own `DbContext`, schema and migrations. There are no foreign keys between modules, only IDs.
+- **Communication:** modules call each other through interfaces such as `ICatalogModuleApi`, or publish integration events through an in-process event bus.
+
+### Patterns used
+
+| Pattern | Where |
+|---|---|
+| Rich domain model | `Loan`, `Book` and `PurchaseOrder` protect their own rules |
+| Strategy | `ILoanPolicy`, one implementation per membership plan |
+| State machine | `PurchaseOrder`: Draft, Ordered, Received or Cancelled |
+| Facade | `ICatalogModuleApi`, `IMembersModuleApi`, `IStaffModuleApi` |
+| Observer | `IEventBus` and `IIntegrationEventHandler<T>` |
+| Compensating action | If saving a loan fails, the copy is made available again |
+
+## Testing
+
+Requires the .NET 10 SDK.
+
+```bash
+dotnet test --solution Library.sln
+```
+
+The tests run the real API in memory with SQLite, so they need neither Docker nor SQL Server. A fake clock lets them move forward in time to check overdue loans and fines.
+
+## DevOps
+
+- **Docker:** a multi-stage build produces a runtime image without the SDK that runs as a non-root user.
+- **Docker Compose:** runs the API with SQL Server. The API waits until the database passes its health check.
+- **Health checks:** `/health/live` shows that the process is running; `/health/ready` also checks the databases.
+- **CI (GitHub Actions):** every push to `main` and every pull request goes through these steps:
+  1. Build, with warnings treated as errors
+  2. Run the architecture and integration tests
+  3. Check that the EF Core migrations match the model
+  4. Start the full stack with Docker Compose and smoke-test it
+  5. On `main` only, push the image to GitHub Container Registry
+
+## Local development
+
+Requires the .NET 10 SDK and a local SQL Server with Windows authentication. The connection string is in `src/Library.Api/appsettings.Development.json`.
+
 ```bash
 dotnet run --project src/Library.Api
 ```
 
-### داتا وهمية للتجربة
-1. شغّلي الـ API (بيعمل الـ migrations أوتوماتيك أول مرة):
-```powershell
-dotnet run --project src/Library.Api --launch-profile http
-```
-2. في terminal تاني، املي الداتا (بتتخطى لو الداتا موجودة):
-```powershell
-./scripts/seed.ps1
-```
-3. افتحي http://localhost:5080/scalar/v1 وجرّبي الـ endpoints.
+The API docs are then at http://localhost:5080/scalar/v1.
 
-### التيستات
-```bash
-dotnet test --solution Library.sln
-```
-التيستات مش محتاجة Docker، لأنها بتستخدم SQLite in-memory وساعة وهمية (`FakeTimeProvider`) عشان تختبر التأخير.
+The password in `docker-compose.yml` is a default for local use only. Set the `MSSQL_SA_PASSWORD` environment variable to override it.
 
-### Migration جديدة
-```bash
-dotnet tool restore
-```
-```bash
-dotnet ef migrations add <Name> --project src/Modules/Catalog/Library.Modules.Catalog --startup-project src/Library.Api --context CatalogDbContext --output-dir Infrastructure/Migrations
-```
+## Known limitations and next steps
 
-## DevOps
-- **Dockerfile** على مرحلتين (multi-stage): restore بيتعمله cache، والـ image النهائية بتشتغل non-root، والـ logs بصيغة JSON.
-- **docker-compose**: ‏SQL Server بـ healthcheck، والـ API مش بيبدأ غير لما الداتابيز تبقى جاهزة، والـ migrations بتتطبق أوتوماتيك.
-- **GitHub Actions** (`.github/workflows/ci.yml`): build (الـ warnings بتتعامل كـ errors)، بعدين tests، بعدين check إن الـ migrations متطابقة مع الموديل، بعدين `docker compose up` و smoke test على `/health/ready`، وأخيرًا push للـ image على GHCR من `main`.
-- **Central Package Management** (`Directory.Packages.props`) و `global.json` و local tool manifest لـ `dotnet-ef`: كله versions ثابتة عشان كل build يطلع زي اللي قبله.
-
-### خطوات DevOps الجاية للتعلم
-1. ارفعي الريبو على GitHub وتابعي الـ CI وهو شغال.
-2. Kubernetes: اكتبي Deployment و Service، واستخدمي `/health/live` و `/health/ready` كـ liveness و readiness probes.
-3. Observability: ‏OpenTelemetry (traces و metrics) مع Prometheus و Grafana.
-4. Outbox pattern للـ events، و Authentication (JWT) بدل ما الـ `staffId` يتبعت في الـ body.
+- **No authentication yet:** the API should not be exposed publicly as it is. JWT authentication is planned, and would replace the `staffId` sent in request bodies.
+- **Events are in-process:** an event can be lost if the app crashes right after saving. An outbox table would fix this.
+- **Also planned:** Kubernetes manifests, and OpenTelemetry with Prometheus and Grafana.
